@@ -15,10 +15,12 @@ ai/
 │   └── openai_service.py  # OpenAI API integration
 ├── routers/               # API route handlers
 │   ├── __init__.py
-│   └── chat.py           # Chat endpoints
+│   ├── chat.py           # Chat endpoints
+│   └── email.py          # Email AI endpoints (summarization, semantic search)
 ├── schemas/               # Pydantic models for validation
 │   ├── __init__.py
-│   └── chat.py           # Chat request/response schemas
+│   ├── chat.py           # Chat request/response schemas
+│   └── email.py          # Email request/response schemas
 ├── utils/                 # Utility functions
 │   ├── __init__.py
 │   └── exceptions.py     # Exception handlers
@@ -67,6 +69,11 @@ The server will start on `http://localhost:8000`
 - `POST /api/v1/chat/completion` - Chat completion with full message history
 - `POST /api/v1/chat/generate` - Simple text generation from a prompt
 
+### Email AI Endpoints
+- `POST /api/v1/email/summarize` - Generate a concise summary of a single email (optimized for Kanban cards)
+- `POST /api/v1/email/summarize/batch` - Generate summaries for multiple emails concurrently
+- `POST /api/v1/email/search/semantic` - Perform semantic search to find relevant emails based on query intent
+
 ## API Documentation
 
 Once the server is running, visit:
@@ -94,6 +101,53 @@ curl -X POST "http://localhost:8000/api/v1/chat/generate" \
   -d '{
     "prompt": "Explain quantum computing in simple terms",
     "system_prompt": "You are a science teacher."
+  }'
+```
+
+### Email Summarization
+```bash
+curl -X POST "http://localhost:8000/api/v1/email/summarize" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subject": "Meeting Tomorrow",
+    "from_email": "colleague@example.com",
+    "body": "Hi, we need to discuss the project timeline...",
+    "max_length": 200
+  }'
+```
+
+### Batch Email Summarization
+```bash
+curl -X POST "http://localhost:8000/api/v1/email/summarize/batch" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "emails": [
+      {
+        "email_id": "123",
+        "subject": "Meeting Tomorrow",
+        "from_email": "colleague@example.com",
+        "body": "Email content here..."
+      }
+    ],
+    "max_length": 200
+  }'
+```
+
+### Semantic Email Search
+```bash
+curl -X POST "http://localhost:8000/api/v1/email/search/semantic" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "emails about project deadlines",
+    "emails": [
+      {
+        "email_id": "123",
+        "subject": "Project Update",
+        "from_email": "manager@example.com",
+        "body": "The deadline is approaching..."
+      }
+    ],
+    "top_k": 5
   }'
 ```
 

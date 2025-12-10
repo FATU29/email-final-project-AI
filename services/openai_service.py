@@ -1,21 +1,37 @@
 """OpenAI service for AI operations."""
 
+import logging
 from typing import List, Optional
 
 from openai import OpenAI
 
 from config import settings
+from utils.exceptions import ConfigurationError, OpenAIAPIError
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAIService:
     """Service for interacting with OpenAI API."""
 
     def __init__(self):
-        """Initialize OpenAI client with API key from settings."""
-        self.client = OpenAI(api_key=settings.openai_api_key)
+        """Initialize OpenAI service (client initialized lazily)."""
+        self._client = None
         self.model = settings.openai_model
         self.max_tokens = settings.openai_max_tokens
         self.temperature = settings.openai_temperature
+
+    @property
+    def client(self):
+        """Lazy initialization of OpenAI client."""
+        if self._client is None:
+            if not settings.openai_api_key:
+                raise ConfigurationError(
+                    "OpenAI API key is required. Set OPEN_AI_KEY environment variable."
+                )
+            self._client = OpenAI(api_key=settings.openai_api_key)
+            logger.info("OpenAI client initialized")
+        return self._client
 
     async def chat_completion(
         self,
@@ -40,11 +56,19 @@ class OpenAIService:
             Exception: If API call fails
         """
         try:
+            logger.debug(
+                f"Creating chat completion with model={model or self.model}, "
+                f"temperature={temperature if temperature is not None else self.temperature}"
+            )
             response = self.client.chat.completions.create(
                 model=model or self.model,
                 messages=messages,
                 temperature=temperature if temperature is not None else self.temperature,
                 max_tokens=max_tokens or self.max_tokens,
+            )
+
+            logger.debug(
+                f"Chat completion successful. Tokens used: {response.usage.total_tokens}"
             )
 
             return {
@@ -68,7 +92,8 @@ class OpenAIService:
                 },
             }
         except Exception as e:
-            raise Exception(f"OpenAI API error: {str(e)}")
+            logger.error(f"OpenAI API error: {str(e)}", exc_info=True)
+            raise OpenAIAPIError(f"OpenAI API error: {str(e)}")
 
     async def generate_text(
         self,
@@ -106,6 +131,7 @@ class OpenAIService:
         return response["choices"][0]["message"]["content"]
 
 
-# Global service instance
+# Global service instance (will be created when first accessed)
+# The service can be created even without API key, but will fail when used
 openai_service = OpenAIService()
 
