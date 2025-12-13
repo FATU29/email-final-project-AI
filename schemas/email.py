@@ -11,7 +11,7 @@ class EmailSummarizationRequest(BaseModel):
     subject: str = Field(..., description="Email subject")
     from_email: str = Field(..., description="Sender email address")
     body: str = Field(..., description="Email body content")
-    max_length: int = Field(200, ge=50, le=500, description="Maximum summary length in characters")
+    max_length: Optional[int] = Field(None, ge=50, le=2000, description="Maximum summary length in characters. If not provided, no truncation is applied.")
 
 
 class EmailSummarizationResponse(BaseModel):
@@ -33,7 +33,7 @@ class BatchSummarizationRequest(BaseModel):
     """Request schema for batch email summarization."""
 
     emails: List[EmailItem] = Field(..., description="List of emails to summarize")
-    max_length: int = Field(200, ge=50, le=500, description="Maximum summary length in characters")
+    max_length: Optional[int] = Field(None, ge=50, le=2000, description="Maximum summary length in characters. If not provided, no truncation is applied.")
 
 
 class BatchSummarizationResponse(BaseModel):
@@ -42,7 +42,7 @@ class BatchSummarizationResponse(BaseModel):
     summaries: List[dict] = Field(
         ...,
         description="List of summaries with email_id and summary",
-        example=[{"email_id": "123", "summary": "Summary text"}],
+        json_schema_extra={"example": [{"email_id": "123", "summary": "Summary text"}]},
     )
 
 
@@ -60,13 +60,15 @@ class SemanticSearchResponse(BaseModel):
     results: List[dict] = Field(
         ...,
         description="List of relevant emails with email_id, relevance_score, and reason",
-        example=[
-            {
-                "email_id": "123",
-                "relevance_score": 0.95,
-                "reason": "This email matches because...",
-            }
-        ],
+        json_schema_extra={
+            "example": [
+                {
+                    "email_id": "123",
+                    "relevance_score": 0.95,
+                    "reason": "This email matches because...",
+                }
+            ]
+        },
     )
 
 

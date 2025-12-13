@@ -27,7 +27,7 @@ class OpenAIService:
         if self._client is None:
             if not settings.openai_api_key:
                 raise ConfigurationError(
-                    "OpenAI API key is required. Set OPEN_AI_KEY environment variable."
+                    "OpenAI API key is required. Set OPENAI_API_KEY or OPEN_AI_KEY environment variable."
                 )
             self._client = OpenAI(api_key=settings.openai_api_key)
             logger.info("OpenAI client initialized")
