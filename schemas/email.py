@@ -72,6 +72,75 @@ class SemanticSearchResponse(BaseModel):
     )
 
 
+# ==================== Embedding-based Semantic Search Schemas ====================
+
+
+class EmailForEmbedding(BaseModel):
+    """Email item for embedding generation."""
+
+    email_id: str = Field(..., description="Unique email identifier")
+    subject: Optional[str] = Field(None, description="Email subject")
+    body: Optional[str] = Field(None, description="Email body or preview content")
+    from_email: Optional[str] = Field(None, description="Sender email address")
+    from_name: Optional[str] = Field(None, description="Sender name")
+    embedding: Optional[List[float]] = Field(None, description="Pre-computed embedding if available")
+
+
+class GenerateEmbeddingRequest(BaseModel):
+    """Request schema for generating embedding for a single email."""
+
+    subject: Optional[str] = Field(None, description="Email subject")
+    body: Optional[str] = Field(None, description="Email body or preview content")
+
+
+class GenerateEmbeddingResponse(BaseModel):
+    """Response schema for embedding generation."""
+
+    embedding: List[float] = Field(..., description="Generated embedding vector")
+    dimensions: int = Field(..., description="Number of dimensions in the embedding")
+
+
+class BatchEmbeddingRequest(BaseModel):
+    """Request schema for batch embedding generation."""
+
+    emails: List[EmailForEmbedding] = Field(..., description="List of emails to generate embeddings for")
+
+
+class BatchEmbeddingResponse(BaseModel):
+    """Response schema for batch embedding generation."""
+
+    embeddings: List[dict] = Field(
+        ...,
+        description="List of embeddings with email_id and embedding vector",
+        json_schema_extra={"example": [{"email_id": "123", "embedding": [0.1, 0.2, ...]}]},
+    )
+
+
+class EmbeddingSearchRequest(BaseModel):
+    """Request schema for embedding-based semantic search."""
+
+    query: str = Field(..., description="Search query to find relevant emails")
+    emails: List[EmailForEmbedding] = Field(..., description="List of emails with their embeddings")
+    top_k: int = Field(10, ge=1, le=100, description="Number of top results to return")
+    min_score: float = Field(0.3, ge=0.0, le=1.0, description="Minimum similarity score threshold")
+
+
+class EmbeddingSearchResultItem(BaseModel):
+    """Individual search result item for embedding-based search."""
+
+    email_id: str = Field(..., description="Email identifier")
+    similarity_score: float = Field(..., description="Cosine similarity score (0.0 to 1.0)")
+
+
+class EmbeddingSearchResponse(BaseModel):
+    """Response schema for embedding-based semantic search."""
+
+    query: str = Field(..., description="Original search query")
+    results: List[EmbeddingSearchResultItem] = Field(..., description="List of relevant emails ranked by similarity")
+    total_results: int = Field(..., description="Total number of results returned")
+    processing_time_ms: int = Field(..., description="Processing time in milliseconds")
+
+
 class ErrorResponse(BaseModel):
     """Error response schema."""
 

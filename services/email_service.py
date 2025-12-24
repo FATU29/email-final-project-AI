@@ -3,17 +3,27 @@
 import asyncio
 import json
 import re
+import time
 from typing import List
 
 from schemas.email import (
+    BatchEmbeddingRequest,
+    BatchEmbeddingResponse,
     BatchSummarizationRequest,
     BatchSummarizationResponse,
+    EmailForEmbedding,
     EmailItem,
     EmailSummarizationRequest,
     EmailSummarizationResponse,
+    EmbeddingSearchRequest,
+    EmbeddingSearchResponse,
+    EmbeddingSearchResultItem,
+    GenerateEmbeddingRequest,
+    GenerateEmbeddingResponse,
     SemanticSearchRequest,
     SemanticSearchResponse,
 )
+from services.embedding_service import embedding_service
 from services.openai_service import openai_service
 from utils.email_processing import (
     calculate_max_tokens,
@@ -255,6 +265,177 @@ class EmailService:
         formatted_results.sort(key=lambda x: x["relevance_score"], reverse=True)
 
         return formatted_results
+
+    # ==================== Embedding-based Semantic Search Methods ====================
+
+    async def generate_embedding(
+        self, request: GenerateEmbeddingRequest
+    ) -> GenerateEmbeddingResponse:
+        """
+        Generate embedding for a single email.
+
+        Args:
+            request: Embedding generation request
+
+        Returns:
+            Embedding generation response with vector
+
+        Raises:
+            OpenAIAPIError: If embedding generation fails
+        """
+        try:
+            text = embedding_service.build_email_text(request.subject, request.body)
+            if not text:
+                raise InvalidRequestError("Either subject or body must be provided")
+
+            embedding = embedding_service.generate_embedding(text)
+            return GenerateEmbeddingResponse(
+                embedding=embedding,
+                dimensions=len(embedding),
+            )
+        except Exception as e:
+            if isinstance(e, (InvalidRequestError, OpenAIAPIError)):
+                raise
+            raise OpenAIAPIError(f"Failed to generate embedding: {str(e)}")
+
+    async def generate_embeddings_batch(
+        self, request: BatchEmbeddingRequest
+    ) -> BatchEmbeddingResponse:
+        """
+        Generate embeddings for multiple emails in batch.
+
+        Args:
+            request: Batch embedding request
+
+        Returns:
+            Batch embedding response with embeddings for all emails
+
+        Raises:
+            InvalidRequestError: If request is invalid
+            OpenAIAPIError: If embedding generation fails
+        """
+        if not request.emails:
+            raise InvalidRequestError("At least one email is required")
+
+        try:
+            # Build texts for all emails
+            texts = []
+            email_ids = []
+            for email in request.emails:
+                text = embedding_service.build_email_text(email.subject, email.body)
+                texts.append(text if text else " ")
+                email_ids.append(email.email_id)
+
+            # Generate embeddings in batch
+            embeddings = embedding_service.generate_embeddings_batch(texts)
+
+            # Build response
+            results = []
+            for email_id, emb in zip(email_ids, embeddings):
+                results.append({
+                    "email_id": email_id,
+                    "embedding": emb,
+                })
+
+            return BatchEmbeddingResponse(embeddings=results)
+
+        except Exception as e:
+            if isinstance(e, (InvalidRequestError, OpenAIAPIError)):
+                raise
+            raise OpenAIAPIError(f"Failed to generate batch embeddings: {str(e)}")
+
+    async def embedding_search(
+        self, request: EmbeddingSearchRequest
+    ) -> EmbeddingSearchResponse:
+        """
+        Perform embedding-based semantic search.
+
+        This method uses pre-computed embeddings when available,
+        and generates embeddings on-the-fly for emails without them.
+
+        Args:
+            request: Embedding search request
+
+        Returns:
+            Embedding search response with ranked results
+
+        Raises:
+            InvalidRequestError: If request is invalid
+            OpenAIAPIError: If search fails
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        start_time = time.time()
+
+        if not request.emails:
+            raise InvalidRequestError("At least one email is required for search")
+
+        if not request.query or not request.query.strip():
+            raise InvalidRequestError("Search query cannot be empty")
+
+        try:
+            # Generate embedding for the query
+            query_embedding = embedding_service.generate_embedding(request.query.strip())
+            logger.info(f"🔍 Query: '{request.query}' | Query embedding length: {len(query_embedding)}")
+
+            # Process emails and calculate similarity scores
+            scored_results = []
+            emails_with_embedding = 0
+            emails_without_embedding = 0
+            all_scores = []
+
+            for email in request.emails:
+                email_embedding = email.embedding
+
+                # Generate embedding if not provided
+                if not email_embedding:
+                    emails_without_embedding += 1
+                    text = embedding_service.build_email_text(email.subject, email.body)
+                    if text:
+                        try:
+                            email_embedding = embedding_service.generate_embedding(text)
+                        except Exception:
+                            continue  # Skip emails that fail embedding generation
+                else:
+                    emails_with_embedding += 1
+
+                if email_embedding:
+                    score = embedding_service.cosine_similarity(query_embedding, email_embedding)
+                    all_scores.append((email.email_id, email.subject, score))
+                    if score >= request.min_score:
+                        scored_results.append(
+                            EmbeddingSearchResultItem(
+                                email_id=email.email_id,
+                                similarity_score=round(score, 4),
+                            )
+                        )
+
+            # Log top scores for debugging
+            all_scores.sort(key=lambda x: x[2], reverse=True)
+            logger.info(f"📊 Emails with pre-computed embedding: {emails_with_embedding}, without: {emails_without_embedding}")
+            logger.info(f"📊 Top 5 scores: {all_scores[:5]}")
+            logger.info(f"📊 Min score threshold: {request.min_score}, Results above threshold: {len(scored_results)}")
+
+            # Sort by similarity score descending
+            scored_results.sort(key=lambda x: x.similarity_score, reverse=True)
+
+            # Limit to top_k results
+            results = scored_results[: request.top_k]
+
+            processing_time_ms = int((time.time() - start_time) * 1000)
+
+            return EmbeddingSearchResponse(
+                query=request.query,
+                results=results,
+                total_results=len(results),
+                processing_time_ms=processing_time_ms,
+            )
+
+        except Exception as e:
+            if isinstance(e, (InvalidRequestError, OpenAIAPIError)):
+                raise
+            raise OpenAIAPIError(f"Failed to perform embedding search: {str(e)}")
 
 
 # Global service instance
