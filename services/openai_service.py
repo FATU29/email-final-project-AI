@@ -15,7 +15,7 @@ class OpenAIService:
     """Service for interacting with OpenAI API."""
 
     def __init__(self):
-        """Initialize OpenAI service (client initialized lazily)."""
+        """Initialize OpenAI service (client initialized lazgitily)."""
         self._client = None
         self.model = settings.openai_model
         self.max_tokens = settings.openai_max_tokens
